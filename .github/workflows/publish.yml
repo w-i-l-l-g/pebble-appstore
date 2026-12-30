@@ -1,0 +1,74 @@
+# Uploads a new version of one app to the Pebble appstore. Runs only when started by hand on main.
+#
+# No store login is kept here. The appstore trusts this file on main once it is registered in the
+# developer dashboard (Settings > Publish from GitHub Actions), so don't rename this file.
+# An app needs its appstore ID in store.json first; until then this stops with an error.
+name: Publish
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: App to upload
+        type: choice
+        options: [light-toggle]
+        required: true
+      go_live:
+        description: Make it public at once (unticked uploads a draft)
+        type: boolean
+        default: false
+      notes:
+        description: Release notes
+        type: string
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: publish-${{ inputs.app }}
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      id: ${{ steps.id.outputs.id }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - id: id
+        env: { APP: "${{ inputs.app }}" }
+        run: |
+          id="$(jq -r --arg a "$APP" '.[$a] // ""' store.json)"
+          if ! printf '%s' "$id" | grep -Eq '^[0-9a-f]{24}$'; then
+            echo "::error::$APP has no appstore ID in store.json, so it isn't set up for publishing."
+            exit 1
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+  build:
+    needs: check
+    uses: ./.github/workflows/build-app.yml
+    with:
+      app: ${{ inputs.app }}
+  upload:
+    needs: [check, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write  # only this job can sign in to the store, and it builds nothing
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: "${{ inputs.app }}" }
+      - name: Upload
+        env:
+          APP: ${{ inputs.app }}
+          APP_ID: ${{ needs.check.outputs.id }}
+          GO_LIVE: ${{ inputs.go_live }}
+          NOTES: ${{ inputs.notes }}
+          STORE: https://appstore-api.repebble.com
+        run: |
+          version="$(unzip -p "$APP.pbw" appinfo.json | jq -r .versionLabel)"
+          token="$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$STORE" | jq -r .value)"
+          echo "::add-mask::$token"
+          curl -sS --fail-with-body -H "Authorization: Bearer $token" \
+            --form-string "version=$version" --form-string "releaseNotes=$NOTES" \
+            --form-string "isPublished=$GO_LIVE" -F "pbwFile=@$APP.pbw" \
+            "$STORE/api/dashboard/apps/$APP_ID/releases" | jq '{message, version: .release.version, is_published: .release.is_published}'

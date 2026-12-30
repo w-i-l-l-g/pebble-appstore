@@ -1,0 +1,18 @@
+{
+  "name": "light-toggle",
+  "author": "wg123",
+  "version": "1.1.0",
+  "keywords": ["pebble-app"],
+  "private": true,
+  "dependencies": {},
+  "scripts": { "test": "cc -Wall -Wextra -Werror test/gesture_test.c -o /tmp/gesture_test && /tmp/gesture_test" },
+  "pebble": {
+    "displayName": "Light On/Off",
+    "uuid": "c7afd9eb-f04a-4489-9df7-39a64973b129",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": ["emery"],
+    "watchapp": { "watchface": false },
+    "resources": { "media": [] }
+  }
+}

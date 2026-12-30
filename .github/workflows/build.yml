@@ -1,0 +1,16 @@
+# Tests and builds every app. Publishes nothing.
+name: Build
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [light-toggle]
+    uses: ./.github/workflows/build-app.yml
+    with:
+      app: ${{ matrix.app }}

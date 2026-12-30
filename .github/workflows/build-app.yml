@@ -1,0 +1,36 @@
+# Shared by build.yml and publish.yml.
+name: Build one app
+on:
+  workflow_call:
+    inputs:
+      app: { type: string, required: true }
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ${{ inputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: false }
+      - name: Test
+        run: npm test --if-present
+      - name: Install Pebble SDK
+        run: |
+          uv tool install --python 3.13 pebble-tool==5.5.1
+          mkdir -p ~/.local/share/pebble-sdk/oauth_firebase
+          pebble sdk install 4.44 < /dev/null
+      - name: Build
+        run: pebble build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.app }}
+          path: ${{ inputs.app }}/build/${{ inputs.app }}.pbw
+          if-no-files-found: error
